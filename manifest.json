@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Lộ trình & Lịch học",
   "short_name": "Lộ trình",
   "description": "Quản lý việc hằng ngày, lịch học, lịch thi đếm ngược và lộ trình kỹ năng",
@@ -10,12 +11,47 @@
   "background_color": "#0f1420",
   "theme_color": "#4f46e5",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Thêm việc mới", "short_name": "Thêm việc", "url": "./#them-viec", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
-    { "name": "Xem lịch thi", "short_name": "Lịch thi", "url": "./#lich-thi", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+    {
+      "name": "Thêm việc hôm nay",
+      "short_name": "Thêm việc",
+      "url": "./#them-viec",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Xem lịch thi",
+      "short_name": "Lịch thi",
+      "url": "./#lich-thi",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

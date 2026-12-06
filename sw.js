@@ -1,5 +1,5 @@
 // Service Worker: cache offline + hiển thị thông báo hệ thống
-const CACHE = 'lotrinh-v1';
+const CACHE = 'lotrinh-v3';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
