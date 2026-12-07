@@ -220,7 +220,7 @@ function defState(){
     habSum:{on:true,time:'22:30'}, m21:0,
     notes:{errors:'', links:'', quick:''},
     metrics:{toeic:[],cf:[],wt:[]}, first:todayStr(), lastExport:'', snooze:'',
-    events:[], focus:{}, pomo:{work:45,rest:10}, timer:null,
+    term:null, events:[], focus:{}, pomo:{work:45,rest:10}, timer:null,
     ui:{flt:['truong','thi','revpwn','icpc','toeic','viec'], lv:'cal', cm:'month'},
     fired:[]
   };
@@ -250,10 +250,10 @@ function setTab(t){
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   $('#ttl').firstChild.nodeValue=TITLES[t];
-  const d=new Date(); $('#sub').textContent=DAYS[dow(d)]+', '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear();
+  const d=new Date(); $('#sub').textContent=DAYS[dow(d)]+', '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+(termWeek(todayStr())?' · Tuần học '+termWeek(todayStr()):'');
   render(); window.scrollTo(0,0);
 }
-function render(){ ({today:rToday,lich:rLich,lotrinh:rRoad,ghichu:rNotes})[tab](); }
+function render(){ const d=new Date(), w=termWeek(todayStr()); $('#sub').textContent=DAYS[dow(d)]+', '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+(w?' · Tuần học '+w:''); ({today:rToday,lich:rLich,lotrinh:rRoad,ghichu:rNotes})[tab](); }
 
 /* ========== Tab 1: Hôm nay ========== */
 const STAT = {gpa:'GPA/Ôn thi', revpwn:'Rev/Pwn', icpc:'ICPC', toeic:'TOEIC', health:'Khác'};
@@ -346,12 +346,13 @@ let cal = {cur:null, sel:null};
 function calInit(){ if(!cal.sel){ cal.sel=todayStr(); cal.cur=new Date(); cal.cur.setDate(1); } }
 function exTime(e){ return new Date(e.date+'T'+e.time); }
 function evHit(v,date){
+  if(v.dates) return v.dates.includes(date);
   return v.date===date || (v.repeat && date>v.date && dow(new Date(date+'T00:00'))===dow(new Date(v.date+'T00:00')));
 }
 function occ(date){
   const out=[], n=dow(new Date(date+'T00:00'));
   S.exams.forEach(e=>{ if(e.date===date) out.push({k:'thi',src:'exam',id:e.id,title:e.name,start:e.time,end:'',place:e.room?'P. '+e.room:'',prio:e.prio,note:e.note}); });
-  S.classes.forEach(c=>{ if(c.day===n) out.push({k:'truong',src:'class',id:c.id,title:c.name,start:c.start,end:c.end,place:c.room?'P. '+c.room:'',weekly:true}); });
+  S.classes.forEach(c=>{ if(clsHit(c,date)) out.push({k:'truong',src:'class',id:c.id,title:c.name,start:c.start,end:c.end,place:c.room?'P. '+c.room:'',weekly:!c.dates,note:[c.tiet?'Tiết '+c.tiet:'',c.teacher?'GV '+c.teacher:''].filter(Boolean).join(' · ')}); });
   S.events.forEach(v=>{ if(evHit(v,date)) out.push({k:v.label,src:'event',id:v.id,title:v.title,start:v.start||'',end:v.end||'',place:v.place||'',weekly:v.repeat}); });
   S.todos.forEach(x=>{ if(!x.done&&x.slot&&x.slot.date===date) out.push({k:'viec',src:'task',id:x.id,title:x.text,start:x.slot.start,end:x.slot.end,place:''}); });
   return out.sort((a,b)=>(a.start||'').localeCompare(b.start||''));
@@ -393,7 +394,7 @@ function calHtml(){
   }else{
     const s=new Date(cal.sel+'T00:00'); s.setDate(s.getDate()-(dow(s)-1));
     const wd=[0,1,2,3,4,5,6].map(i=>{ const x=new Date(s); x.setDate(s.getDate()+i); return dstr(x); });
-    nav=viDate(wd[0]).slice(0,5)+' – '+viDate(wd[6]).slice(0,5);
+    const tw=termWeek(wd[0]); nav=(tw?'Tuần '+tw+' · ':'')+viDate(wd[0]).slice(0,5)+' – '+viDate(wd[6]).slice(0,5);
     body=wd.map(d=>{ const its=fitems(d);
       return `<div class="day ${d===t?'now':''}"><div class="row"><h3 class="grow">${dayName(d)}${d===t?' · hôm nay':''}</h3><button class="btn sm" data-act="cadd" data-id="${d}">+ Thêm</button></div>
       ${its.length?its.map(itemRow).join(''):'<div class="empty" style="padding:0">Trống</div>'}</div>`; }).join('');
@@ -437,15 +438,20 @@ function exHtml(){
   </div>`;
 }
 function tkbHtml(){
-  const td=dow();
+  const t=todayStr(), wd=weekDates(), hasD=S.classes.some(c=>c.dates), wk=hasD&&S.ui.tkbw!=='all';
   const days=[1,2,3,4,5,6,7].map(n=>{
-    const cs=S.classes.filter(c=>c.day===n).sort((a,b)=>a.start.localeCompare(b.start));
-    return `<div class="day ${n===td?'now':''}"><h3>${DAYS[n]}${n===td?' · hôm nay':''}</h3>
-      ${cs.length?cs.map(c=>`<div class="cls"><div class="tm">${c.start}–${c.end}${c.tiet?'<div class="mute">Tiết '+esc(c.tiet)+'</div>':''}</div>
-        <div class="grow"><b>${esc(c.name)}</b><div class="mute">${c.room?'P. '+esc(c.room):''}</div></div>
-        <button class="btn sm" data-act="ce" data-id="${c.id}">Sửa</button></div>`).join(''):'<div class="empty" style="padding:0">Trống</div>'}</div>`}).join('');
-  return `<div class="card"><h2>Thời khóa biểu tuần <button class="btn sm pri" data-act="ca">+ Thêm lịch</button></h2>
-    <div class="mute" style="margin-bottom:6px">Kỳ 2 có lịch nén: thêm các buổi học vào đúng thứ, ngày không có buổi sẽ hiện “Trống”. Các buổi này tự hiện trên Lịch mỗi tuần.</div>${days}</div>`;
+    const d=wd[n-1];
+    const cs=S.classes.filter(c=>c.day===n&&(!wk||clsHit(c,d))).sort((a,b)=>a.start.localeCompare(b.start));
+    return `<div class="day ${d===t?'now':''}"><h3>${DAYS[n]}${wk?' · '+viDate(d).slice(0,5):''}${d===t?' · hôm nay':''}</h3>
+      ${cs.length?cs.map(c=>{
+        const info=c.dates?`Tuần ${c.weeks&&c.weeks.length?ranges(c.weeks):'–'} · còn ${c.dates.filter(x=>x>=t).length}/${c.dates.length} buổi`:((c.from||c.to)?'Từ '+(c.from?viDate(c.from).slice(0,5):'…')+' đến '+(c.to?viDate(c.to).slice(0,5):'…'):'');
+        return `<div class="cls"><div class="tm">${c.start}–${c.end}${c.tiet?'<div class="mute">Tiết '+esc(c.tiet)+'</div>':''}</div>
+        <div class="grow"><b>${esc(c.name)}</b><div class="mute">${c.room?'P. '+esc(c.room):''}${c.teacher?' · GV '+esc(c.teacher):''}</div>${info?'<div class="mute">'+info+'</div>':''}</div>
+        <button class="btn sm" data-act="ce" data-id="${c.id}">Sửa</button></div>`}).join(''):'<div class="empty" style="padding:0">Trống</div>'}</div>`}).join('');
+  const tw=termWeek(t);
+  return `<div class="card"><h2>Thời khóa biểu${tw?' · tuần học '+tw:''} <span><button class="btn sm" data-act="icsopen">📥 .ics</button> <button class="btn sm pri" data-act="ca">+ Thêm</button></span></h2>
+    ${hasD?`<div class="seg" style="margin-bottom:8px">${[['wk','Tuần này'],['all','Tất cả']].map(([k,l])=>`<button class="${(wk?'wk':'all')===k?'on':''}" data-act="tkbw" data-id="${k}">${l}</button>`).join('')}</div>`:''}
+    <div class="mute" style="margin-bottom:6px">Thêm lịch tay hoặc nhập từ file .ics của trường. Lịch học tự hiện trên tab Lịch và được tránh khi xếp việc.</div>${days}</div>`;
 }
 function rLich(){
   const lv=S.ui.lv;
@@ -480,13 +486,17 @@ function examForm(e){
 }
 function classForm(c){
   c=c||{id:'',day:1,start:'07:00',end:'09:30',tiet:'',name:'',room:''};
-  const isEdit=S.classes.some(x=>x.id===c.id);
+  const isEdit=S.classes.some(x=>x.id===c.id), fixed=!!c.dates;
   openSheet(`<h2>${isEdit?'Sửa buổi học':'Thêm buổi học'}</h2>
   <form class="f" data-form="class" data-id="${c.id}">
     <label>Môn học<input type="text" name="name" value="${esc(c.name)}" required></label>
-    <label>Thứ<select name="day">${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${n===c.day?'selected':''}>${DAYS[n]}</option>`).join('')}</select></label>
+    ${fixed?`<div class="mute">${DAYS[c.day]} · nhập từ file .ics: ${c.dates.length} buổi${c.weeks&&c.weeks.length?', tuần '+ranges(c.weeks):''}. Chỉ sửa được tên, giờ, phòng; muốn đổi ngày thì xóa rồi nhập lại.</div>`
+    :`<label>Thứ<select name="day">${[1,2,3,4,5,6,7].map(n=>`<option value="${n}" ${n===c.day?'selected':''}>${DAYS[n]}</option>`).join('')}</select></label>`}
     <div class="two"><label>Bắt đầu<input type="time" name="start" value="${c.start}" required></label><label>Kết thúc<input type="time" name="end" value="${c.end}" required></label></div>
     <div class="two"><label>Tiết (vd. 1-3)<input type="text" name="tiet" value="${esc(c.tiet)}"></label><label>Phòng<input type="text" name="room" value="${esc(c.room)}"></label></div>
+    ${fixed?'':`<div class="two"><label>Học từ ngày<input type="date" name="from" value="${c.from||''}"></label><label>đến ngày<input type="date" name="to" value="${c.to||''}"></label></div>
+    ${S.term?`<div class="two"><label>hoặc từ tuần học<input type="number" name="w1" min="1" max="60" placeholder="vd. 4" inputmode="numeric"></label><label>đến tuần học<input type="number" name="w2" min="1" max="60" placeholder="vd. 20" inputmode="numeric"></label></div>`:''}
+    <div class="mute">Để trống = học mọi tuần. Nhập tuần học sẽ thay cho ngày.</div>`}
     <div class="row"><button class="btn pri grow" type="submit">Lưu</button>${isEdit?'<button class="btn dng" type="button" data-act="cd" data-id="'+c.id+'">Xóa</button>':''}<button class="btn" type="button" data-act="close">Hủy</button></div>
   </form>`);
 }
@@ -570,7 +580,7 @@ function buildEvents(){
     if(S.set.ex1d) out.push({k:'x1:'+e.id+':'+e.date,t:new Date(t-864e5),title:'Ngày mai thi: '+e.name,body:viDate(e.date)+' lúc '+e.time+' · P. '+e.room});
     if(S.set.ex30) out.push({k:'x2:'+e.id+':'+e.date,t:new Date(t-30*6e4),title:'30 phút nữa thi: '+e.name,body:nm});
   });
-  if(S.set.cl30) S.classes.filter(c=>c.day===dow(now)).forEach(c=>{
+  if(S.set.cl30) S.classes.filter(c=>clsHit(c,ds)).forEach(c=>{
     const [h,m]=c.start.split(':'); out.push({k:'c:'+c.id+':'+ds,t:new Date(now.getFullYear(),now.getMonth(),now.getDate(),+h,+m-30),title:'Sắp học: '+c.name,body:c.start+(c.room?' · P. '+c.room:'')});
   });
   const tmr=new Date(now); tmr.setDate(now.getDate()+1); const ts=dstr(tmr);
@@ -784,7 +794,7 @@ function prioScore(x,tot,mx){
 }
 function blockedFor(date){
   const out=[], P=S.plan, n=dow(new Date(date+'T00:00'));
-  S.classes.forEach(c=>{ if(c.day===n) out.push([toMin(c.start),toMin(c.end||c.start)]); });
+  S.classes.forEach(c=>{ if(clsHit(c,date)) out.push([toMin(c.start),toMin(c.end||c.start)]); });
   S.events.forEach(v=>{ if(v.start&&evHit(v,date)) out.push([toMin(v.start),v.end?toMin(v.end):toMin(v.start)+60]); });
   S.exams.forEach(e=>{ if(e.date===date) out.push([toMin(e.time)-60,toMin(e.time)+120]); });
   out.push([toMin(P.b1[0]),toMin(P.b1[1])],[toMin(P.b2[0]),toMin(P.b2[1])]);
@@ -850,6 +860,155 @@ function agendaCard(){
   <div class="row" style="margin-top:8px"><button class="btn sm" data-act="aclr">Bỏ xếp lịch</button></div></div>`;
 }
 
+/* ========== Nhập lịch .ics (RFC 5545) ========== */
+let icsP=null;
+const localTZ=(()=>{ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(e){ return ''; } })();
+const monOf=d=>addD(d,-(dow(new Date(d+'T00:00'))-1));
+function termWeek(d){ if(!S.term) return null; const w=Math.floor(dayDiff(S.term.start,d)/7)+1; return w>=1&&w<=60?w:null; }
+function clsHit(c,date){
+  if(c.dates) return c.dates.includes(date);
+  if(c.day!==dow(new Date(date+'T00:00'))) return false;
+  return (!c.from||date>=c.from)&&(!c.to||date<=c.to);
+}
+function ranges(arr){
+  const a=[...new Set(arr)].sort((x,y)=>x-y), out=[]; let s=null,p=null;
+  a.forEach(n=>{ if(s===null){ s=p=n; } else if(n===p+1){ p=n; } else { out.push(s===p?''+s:s+'–'+p); s=p=n; } });
+  if(s!==null) out.push(s===p?''+s:s+'–'+p);
+  return out.join(', ');
+}
+function icsUnfold(t){ return t.replace(/^﻿/,'').replace(/\r\n|\r/g,'\n').replace(/\n[ \t]/g,'').split('\n'); }
+function icsUnesc(v){ return v.replace(/\\([nN,;\\])/g,(m,c)=>(c==='n'||c==='N')?'\n':c); }
+function icsLine(l){
+  let q=false,i=0;
+  for(;i<l.length;i++){ const c=l[i]; if(c==='"') q=!q; else if(c===':'&&!q) break; }
+  if(i>=l.length) return null;
+  const parts=l.slice(0,i).split(';'), params={};
+  parts.slice(1).forEach(p=>{ const k=p.indexOf('='); if(k>0) params[p.slice(0,k).toUpperCase()]=p.slice(k+1).replace(/^"|"$/g,''); });
+  return {name:parts[0].toUpperCase(),params,val:l.slice(i+1)};
+}
+function tzOff(ms,tz){
+  const f=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}), p={};
+  f.formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);
+  return Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)-Math.floor(ms/1000)*1000;
+}
+function validTZ(tz){ try{ new Intl.DateTimeFormat('en-US',{timeZone:tz}); return true; }catch(e){ return false; } }
+function icsDT(val,params){
+  const m=String(val).trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/); if(!m) return null;
+  const [,Y,Mo,D,h,mi,s,z]=m;
+  if(h===undefined) return {date:`${Y}-${Mo}-${D}`,time:'',allDay:true};
+  let dt; const tz=params&&params.TZID;
+  if(z) dt=new Date(Date.UTC(+Y,+Mo-1,+D,+h,+mi,+(s||0)));
+  else if(tz&&validTZ(tz)&&tz!==localTZ){ const u=Date.UTC(+Y,+Mo-1,+D,+h,+mi,+(s||0)); let r=u-tzOff(u,tz); r=u-tzOff(r,tz); dt=new Date(r); }
+  else dt=new Date(+Y,+Mo-1,+D,+h,+mi,+(s||0));
+  return {date:dstr(dt),time:pad(dt.getHours())+':'+pad(dt.getMinutes()),allDay:false};
+}
+function expandRule(start,rule,ex){
+  const o={}; rule.split(';').forEach(x=>{ const [k,v]=x.split('='); o[k.toUpperCase()]=v; });
+  if(o.FREQ!=='DAILY'&&o.FREQ!=='WEEKLY') return null;
+  const iv=Math.max(1,+o.INTERVAL||1), cnt=o.COUNT?+o.COUNT:Infinity, u=o.UNTIL?icsDT(o.UNTIL,{}):null, until=u?u.date:null, limit=addD(start,370);
+  const bd=(o.BYDAY?o.BYDAY.split(',').map(x=>({MO:1,TU:2,WE:3,TH:4,FR:5,SA:6,SU:7})[x.replace(/[-+\d]/g,'')]).filter(Boolean):[]).sort();
+  const out=[]; let n=0;
+  const stop=d=>(until&&d>until)||(!until&&cnt===Infinity&&d>limit)||out.length>=400||n>=cnt;
+  if(o.FREQ==='DAILY'){ for(let i=0;;i++){ const d=addD(start,i*iv); if(stop(d)) break; n++; out.push(d); } }
+  else{
+    const days=bd.length?bd:[dow(new Date(start+'T00:00'))], ws=monOf(start);
+    outer: for(let w=0;;w++){
+      const base=addD(ws,w*7*iv); if(stop(base)) break;
+      for(const k of days){ const d=addD(base,k-1); if(d<start) continue; if(stop(d)) break outer; n++; out.push(d); }
+    }
+  }
+  return out.filter(d=>!ex.includes(d));
+}
+function parseICS(text){
+  const lines=icsUnfold(text), evs=[], warn=[]; let cur=null, depth=0;
+  for(const l of lines){
+    if(!l) continue;
+    if(l.startsWith('BEGIN:')){ if(l==='BEGIN:VEVENT'&&!cur){ cur={ex:[],raw:{}}; depth=0; } else if(cur) depth++; continue; }
+    if(l.startsWith('END:')){ if(l==='END:VEVENT'&&cur&&depth===0){ evs.push(cur); cur=null; } else if(cur&&depth>0) depth--; continue; }
+    if(!cur||depth>0) continue;
+    const p=icsLine(l); if(!p) continue;
+    if(p.name==='EXDATE') p.val.split(',').forEach(v=>{ const d=icsDT(v,p.params); if(d) cur.ex.push(d.date); });
+    else if(!cur.raw[p.name]) cur.raw[p.name]=p;
+  }
+  if(!evs.length) return {groups:[],total:0,warn:['Không tìm thấy sự kiện (VEVENT) nào trong file.'],termStart:null};
+  const occs=[]; let skipped=0;
+  evs.forEach(e=>{
+    const r=e.raw, g=k=>r[k]?icsUnesc(r[k].val):'';
+    const s=r.DTSTART?icsDT(r.DTSTART.val,r.DTSTART.params):null; if(!s){ skipped++; return; }
+    const en=r.DTEND?icsDT(r.DTEND.val,r.DTEND.params):null;
+    let end='', dates=[s.date];
+    if(s.allDay){ if(en&&en.date>s.date){ dates=[]; for(let d=s.date;d<en.date&&dates.length<60;d=addD(d,1)) dates.push(d); } }
+    else if(en&&en.date===s.date) end=en.time;
+    else if(r.DURATION){ const m=r.DURATION.val.match(/^PT(?:(\d+)H)?(?:(\d+)M)?$/); if(m){ const tot=toMin(s.time)+(+m[1]||0)*60+(+m[2]||0); if(tot<1440) end=fromMin(tot); } }
+    if(r.RRULE){ const x=expandRule(s.date,r.RRULE.val,e.ex); if(x) dates=x; else warn.push('“'+g('SUMMARY')+'”: quy tắc lặp '+r.RRULE.val.split(';')[0]+' chưa hỗ trợ, chỉ lấy buổi đầu tiên.'); }
+    else dates=dates.filter(d=>!e.ex.includes(d));
+    const desc=g('DESCRIPTION'), uid=g('UID'), loc=g('LOCATION');
+    const um=uid.match(/-(\d+)-(\d+)-(\d+)-(\d+)@/);
+    const dm=desc.match(/Tuần\s*:\s*(\d+)\s*\/\s*(\d+)/i);
+    const tm=desc.match(/(?:Giảng viên|Giáo viên|Lecturer|Teacher)\s*:\s*(.+)/i), cm=desc.match(/(?:Mã lớp|Class code)\s*:\s*(\S+)/i);
+    const room=/^https?:\/\//i.test(loc)?loc:loc.split(/\s+-\s+/)[0].trim();
+    dates.forEach(d=>occs.push({name:(g('SUMMARY')||'(Không tiêu đề)').trim(),date:d,start:s.time,end,loc,room,teacher:tm?tm[1].trim():'',code:cm?cm[1]:'',
+      week:dates.length===1?(um?+um[1]:dm?+dm[1]:null):null,tiet:dates.length===1&&um?um[3]+'-'+um[4]:''}));
+  });
+  if(skipped) warn.push(skipped+' sự kiện bị bỏ qua vì thiếu hoặc sai ngày bắt đầu.');
+  const map={};
+  occs.forEach(o=>{
+    const day=dow(new Date(o.date+'T00:00')), key=[o.name,day,o.start,o.end,o.room].join('|');
+    const g=map[key]||(map[key]={key,name:o.name,day,start:o.start,end:o.end,room:o.room,loc:o.loc,teacher:o.teacher,code:o.code,tiet:o.tiet,dates:[],weeks:[],on:true,
+      label:/\b(thi|kiểm tra|exam|test)\b/i.test(o.name)?'thi':'truong'});
+    if(!g.dates.includes(o.date)) g.dates.push(o.date);
+    if(o.week!=null) g.weeks.push(o.week);
+  });
+  const groups=Object.values(map); groups.forEach(g=>g.dates.sort());
+  groups.sort((a,b)=>a.day-b.day||(a.start||'').localeCompare(b.start||''));
+  // tuần học 1 = thứ Hai của (ngày − (tuần−1) tuần); lấy mốc xuất hiện nhiều nhất
+  const cand={}; occs.forEach(o=>{ if(o.week!=null){ const t=addD(monOf(o.date),-(o.week-1)*7); cand[t]=(cand[t]||0)+1; } });
+  const ks=Object.keys(cand).sort((a,b)=>cand[b]-cand[a]), termStart=ks[0]||null;
+  if(ks.length>1) warn.push('Số tuần trong file không khớp một mốc duy nhất; dùng mốc phổ biến nhất ('+viDate(termStart)+').');
+  return {groups,total:occs.length,warn,termStart};
+}
+function icsSheet(){
+  const p=icsP; let pv='';
+  if(p){
+    const all=[...new Set(p.groups.flatMap(g=>g.weeks))].sort((a,b)=>a-b), miss=[];
+    if(all.length) for(let w=all[0];w<=all[all.length-1];w++) if(!all.includes(w)) miss.push(w);
+    pv=`<div class="card" style="margin:0"><b>Đọc được ${p.total} buổi → ${p.groups.length} nhóm</b>
+      ${p.termStart?`<div class="mute">Tuần học 1 bắt đầu ${viDate(p.termStart)} (suy ra từ file)${all.length?' · có lịch ở tuần '+ranges(all):''}${miss.length?' · tuần không có lịch: '+ranges(miss):''}</div>`:''}
+      ${p.warn.map(w=>'<div class="warn" style="font-size:12px;margin-top:4px">⚠ '+esc(w)+'</div>').join('')}</div>`+
+    p.groups.map((g,i)=>`<div class="ag" style="align-items:flex-start"><span class="sw" style="margin-top:2px"><input type="checkbox" data-act="icsg" data-id="${i}" ${g.on?'checked':''} aria-label="Nhập nhóm này"></span>
+      <div class="grow"><b>${esc(g.name)}</b>
+        <div class="mute">${DAYS[g.day]} · ${g.start?g.start+(g.end?'–'+g.end:''):'cả ngày'}${g.tiet?' · Tiết '+g.tiet:''}${g.room?' · '+esc(g.room):''}</div>
+        <div class="mute">${g.dates.length} buổi${g.weeks.length?' · tuần '+ranges(g.weeks):''} · ${viDate(g.dates[0]).slice(0,5)} → ${viDate(g.dates[g.dates.length-1]).slice(0,5)}${g.teacher?' · GV '+esc(g.teacher):''}</div>
+        <select data-act="icsl" data-id="${i}" aria-label="Nhãn" style="margin-top:4px;min-height:36px;padding:4px 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg)">${Object.entries(CAL).filter(([k])=>k!=='viec').map(([k,l])=>`<option value="${k}" ${k===g.label?'selected':''}>${l}</option>`).join('')}</select></div></div>`).join('')+
+    `<label class="rep" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" data-act="icso" data-id="fut" ${p.opt.fut?'checked':''}></span><span>Chỉ nhập các buổi từ hôm nay trở đi</span></label>
+     <label class="rep" style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" data-act="icso" data-id="rep" ${p.opt.rep?'checked':''}></span><span>Thay thế lịch đã nhập từ .ics trước đó</span></label>
+     <button class="btn pri" data-act="icsgo">Nhập các nhóm đã chọn</button>`;
+  }
+  const had=S.classes.some(c=>c.src==='ics')||S.events.some(e=>e.src==='ics');
+  openSheet(`<h2>📥 Nhập lịch từ file .ics</h2><div class="f">
+    <label class="btn" style="display:flex;justify-content:center;align-items:center;cursor:pointer">📂 Chọn file .ics<input type="file" id="icsFile" accept=".ics,text/calendar,text/plain" hidden></label>
+    <details><summary class="mute" style="cursor:pointer">hoặc dán nội dung .ics</summary><textarea id="icsTxt" placeholder="BEGIN:VCALENDAR…" style="margin-top:6px"></textarea><button class="btn sm" data-act="icsparse" style="margin-top:6px">Đọc nội dung</button></details>
+    ${pv}
+    ${had?'<button class="btn sm dng" data-act="icsclr">Xóa toàn bộ lịch đã nhập từ .ics</button>':''}
+    <button class="btn" data-act="close">Đóng</button></div>`);
+}
+function icsLoad(text){ try{ icsP=Object.assign(parseICS(text),{opt:{fut:false,rep:true}}); }catch(e){ icsP={groups:[],total:0,warn:['Không đọc được file: '+e.message],termStart:null,opt:{fut:false,rep:true}}; } icsSheet(); }
+function icsImport(){
+  const p=icsP, t=todayStr(); if(!p) return;
+  if(p.opt.rep){ S.classes=S.classes.filter(c=>c.src!=='ics'); S.events=S.events.filter(e=>e.src!=='ics'); }
+  let nc=0,ne=0;
+  p.groups.filter(g=>g.on).forEach(g=>{
+    const dates=p.opt.fut?g.dates.filter(d=>d>=t):g.dates; if(!dates.length) return;
+    S.classes=S.classes.filter(c=>c.ukey!==g.key); S.events=S.events.filter(e=>e.ukey!==g.key);
+    if(g.label==='truong'){ S.classes.push({id:uid(),name:g.name,day:g.day,start:g.start||'00:00',end:g.end||g.start||'00:00',tiet:g.tiet,room:g.room,teacher:g.teacher,code:g.code,src:'ics',ukey:g.key,dates,weeks:g.weeks}); nc++; }
+    else{ S.events.push({id:uid(),title:g.name,label:g.label,date:dates[0],start:g.start,end:g.end,place:g.room||g.loc,repeat:false,dates,src:'ics',ukey:g.key}); ne++; }
+  });
+  if(p.termStart) S.term={start:p.termStart};
+  if(S.plan.auto) autoSchedule();
+  save(); closeSheet(); icsP=null; render();
+  toast('Đã nhập '+nc+' lớp học'+(ne?' và '+ne+' sự kiện':'')+(p.termStart?'. Tuần học 1 bắt đầu '+viDate(p.termStart)+'.':'.'));
+}
+
 /* ========== Sự kiện ========== */
 document.addEventListener('click',e=>{
   const nb=e.target.closest('nav button'); if(nb){ location.hash=nb.dataset.tab; return; }
@@ -859,6 +1018,11 @@ document.addEventListener('click',e=>{
   if(el.type==='checkbox'||el.tagName==='INPUT') return; // xử lý ở 'change'
   const A={
     close:closeSheet,
+    icsopen(){ icsP=null; icsSheet(); },
+    icsparse(){ const t=($('#icsTxt')||{}).value||''; if(t.trim()) icsLoad(t); else toast('Hãy dán nội dung .ics trước'); },
+    icsgo(){ icsImport(); },
+    icsclr(){ S.classes=S.classes.filter(c=>c.src!=='ics'); S.events=S.events.filter(e=>e.src!=='ics'); save(); icsP=null; closeSheet(); render(); toast('Đã xóa lịch nhập từ .ics'); },
+    tkbw(){ S.ui.tkbw=id; save(); render(); },
     asch(){ const r=autoSchedule(); save(); render(); toast('Đã xếp '+r.today+' việc hôm nay, '+r.later+' việc cho các ngày tới'+(r.un?' · '+r.un+' việc chưa đủ chỗ':'')); },
     aset(){ planSheet(); },
     aclr(){ const t=todayStr(); S.todos.forEach(x=>{ if(!x.done){ x.slot=null; x.auto=false; if(!x.key&&x.date>t) x.date=t; } }); save(); render(); toast('Đã bỏ xếp lịch các việc chưa xong'); },
@@ -911,11 +1075,15 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target, a=el.dataset.act, id=el.dataset.id;
+  if(el.id==='icsFile'&&el.files[0]){ el.files[0].text().then(icsLoad).catch(()=>toast('Không đọc được file')); return; }
   if(el.id==='impFile'&&el.files[0]){ el.files[0].text().then(t=>{ $('#io').value=t; importJSON(t); }); return; }
   if(!a) return;
   if(a==='tt'){ const x=S.todos.find(t=>t.id===id); x.done=el.checked; save(); render(); }
   else if(a==='ht'){ const t=todayStr(); (S.hab[t]=S.hab[t]||{})[id]=el.checked; if(!el.checked) delete S.hab[t][id]; save(); render(); }
   else if(a==='rt'){ if(el.checked) S.rm[id]=true; else delete S.rm[id]; save(); render(); }
+  else if(a==='icsg'){ icsP.groups[+id].on=el.checked; }
+  else if(a==='icsl'){ icsP.groups[+id].label=el.value; }
+  else if(a==='icso'){ icsP.opt[id]=el.checked; }
   else if(a==='pw'){ S.pomo.work=Math.min(180,Math.max(1,Math.round(+el.value)||45)); save(); render(); }
   else if(a==='pr'){ S.pomo.rest=Math.min(60,Math.max(1,Math.round(+el.value)||10)); save(); render(); }
   else if(a==='set'){ S.set[id]=el.checked; save(); }
@@ -945,7 +1113,11 @@ document.addEventListener('submit',e=>{
     if(f.dataset.pend) S.pending=S.pending.filter(p=>p.id!==f.dataset.pend);
   }
   else if(k==='class'){
-    const c={id:id||uid(),name:d.name.trim(),day:+d.day,start:d.start,end:d.end,tiet:d.tiet.trim(),room:d.room.trim()};
+    const o=S.classes.find(x=>x.id===id)||{};
+    const c=Object.assign({},o,{id:id||uid(),name:d.name.trim(),start:d.start,end:d.end,tiet:(d.tiet||'').trim(),room:(d.room||'').trim()});
+    if(!o.dates){ c.day=+d.day; let fr=d.from||'', to=d.to||''; const w1=parseInt(d.w1), w2=parseInt(d.w2);
+      if(S.term){ if(w1>0) fr=addD(S.term.start,(w1-1)*7); if(w2>0) to=addD(S.term.start,(w2-1)*7+6); }
+      c.from=fr; c.to=to; }
     const i=S.classes.findIndex(x=>x.id===c.id); if(i>=0) S.classes[i]=c; else S.classes.push(c);
   }
   else if(k==='met'){
@@ -955,7 +1127,9 @@ document.addEventListener('submit',e=>{
     arr.sort((a,b)=>a.d.localeCompare(b.d)); save(); render(); return;
   }
   else if(k==='event'){
-    const v={id:id||uid(),title:d.title.trim(),label:d.label,date:d.date,start:d.start||'',end:d.end||'',place:(d.place||'').trim(),repeat:!!d.repeat};
+    const o=S.events.find(x=>x.id===id)||{};
+    const v=Object.assign({},o,{id:id||uid(),title:d.title.trim(),label:d.label,date:d.date,start:d.start||'',end:d.end||'',place:(d.place||'').trim(),repeat:!!d.repeat});
+    if(o.dates){ v.date=o.date; v.repeat=false; }
     const i=S.events.findIndex(x=>x.id===v.id); if(i>=0) S.events[i]=v; else S.events.push(v);
     const dt=new Date(v.date+'T00:00'); cal.sel=v.date; cal.cur=new Date(dt.getFullYear(),dt.getMonth(),1);
   }
